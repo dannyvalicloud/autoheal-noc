@@ -24,7 +24,7 @@
 * Default-deny NetworkPolicies; only Kafka and the API accept traffic.
 * No service account tokens mounted into pods that do not need the Kubernetes API.
 * Secrets (LLM API key, device credentials) come from Kubernetes Secrets or a vault, never the repo.
-* CI scans images for known vulnerabilities (Trivy) and validates manifests (kubeconform).
+* CI audits Python dependencies for known vulnerabilities (pip-audit), builds and smoke-tests the image, and validates manifests (kubeconform).
 * Production additions: Kafka TLS + SASL/mTLS with per-service ACLs, signed images (cosign)
   with admission policy, SBOMs, OIDC SSO and RBAC on the API.
 * ZTP accepts only devices in approved inventory; production uses device certificates (secure ZTP).
