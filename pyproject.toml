@@ -1,0 +1,15 @@
+[project]
+name = "autoheal-noc"
+version = "0.1.0"
+description = "Closed-loop, event-driven network automation: detect, correlate, remediate, verify."
+requires-python = ">=3.11"
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

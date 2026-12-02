@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata: {name: autoheal-config, namespace: autoheal}
+data:
+  KAFKA_BOOTSTRAP: kafka:9092
+  LOG_LEVEL: INFO
+  AUTOHEAL_POLICY: /etc/autoheal/policy.yaml
+---
+# Optional: enables LLM-written incident summaries. Create it with:
+#   kubectl -n autoheal create secret generic autoheal-secrets --from-literal=ANTHROPIC_API_KEY=...
+# The copilot falls back to a template if the secret is absent.

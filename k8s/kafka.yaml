@@ -1,0 +1,46 @@
+# Single-node Redpanda for dev/demo clusters (kind, minikube).
+# Production: use the Redpanda Operator or Strimzi with 3+ brokers, TLS and SASL.
+apiVersion: v1
+kind: Service
+metadata: {name: kafka, namespace: autoheal}
+spec:
+  clusterIP: None
+  selector: {app: kafka}
+  ports: [{name: kafka, port: 9092}]
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata: {name: kafka, namespace: autoheal}
+spec:
+  serviceName: kafka
+  replicas: 1
+  selector: {matchLabels: {app: kafka}}
+  template:
+    metadata: {labels: {app: kafka}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 101, fsGroup: 101, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: redpanda
+          image: docker.redpanda.com/redpandadata/redpanda:latest   # pin a version
+          args:
+            - redpanda
+            - start
+            - --mode=dev-container
+            - --smp=1
+            - --memory=1G
+            - --kafka-addr=0.0.0.0:9092
+            - --advertise-kafka-addr=kafka-0.kafka.autoheal.svc.cluster.local:9092
+          ports: [{containerPort: 9092}]
+          readinessProbe:
+            exec: {command: ["sh", "-c", "rpk cluster health | grep -E 'Healthy:.+true'"]}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 500m, memory: 1536Mi}
+            limits: {memory: 2Gi}
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: data, mountPath: /var/lib/redpanda/data}]
+  volumeClaimTemplates:
+    - metadata: {name: data}
+      spec:
+        accessModes: [ReadWriteOnce]
+        resources: {requests: {storage: 5Gi}}

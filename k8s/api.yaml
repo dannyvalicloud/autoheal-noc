@@ -1,0 +1,41 @@
+# REST API: chaos, approvals, ZTP, incidents, KPIs, Prometheus /metrics
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: api, namespace: autoheal, labels: {app: api, part-of: autoheal}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: api}}
+  template:
+    metadata: {labels: {app: api, part-of: autoheal}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      automountServiceAccountToken: false
+      enableServiceLinks: false   # no auto-injected <SERVICE>_PORT env vars
+      containers:
+        - name: api
+          image: autoheal-noc:dev
+          imagePullPolicy: IfNotPresent
+          args: ["api", "--bus", "kafka"]
+          envFrom:
+            - configMapRef: {name: autoheal-config}
+            - secretRef: {name: autoheal-secrets, optional: true}
+          ports: [{containerPort: 8080, name: http}]
+          readinessProbe: {httpGet: {path: /health, port: http}, periodSeconds: 5}
+          livenessProbe: {httpGet: {path: /health, port: http}, periodSeconds: 15}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: policy, mountPath: /etc/autoheal}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: policy
+          configMap: {name: autoheal-policy}
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata: {name: api, namespace: autoheal, annotations: {prometheus.io/scrape: "true", prometheus.io/port: "8080"}}
+spec:
+  selector: {app: api}
+  ports: [{name: http, port: 8080, targetPort: http}]

@@ -1,0 +1,225 @@
+# One Deployment per microservice. Same image, different args.
+---
+# Stands in for real telemetry collectors and controllers
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: simulator, namespace: autoheal, labels: {app: simulator, part-of: autoheal}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: simulator}}
+  template:
+    metadata: {labels: {app: simulator, part-of: autoheal}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      automountServiceAccountToken: false
+      enableServiceLinks: false   # no auto-injected <SERVICE>_PORT env vars
+      containers:
+        - name: simulator
+          image: autoheal-noc:dev
+          imagePullPolicy: IfNotPresent
+          args: ["simulator", "--bus", "kafka"]
+          envFrom:
+            - configMapRef: {name: autoheal-config}
+            - secretRef: {name: autoheal-secrets, optional: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: policy, mountPath: /etc/autoheal}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: policy
+          configMap: {name: autoheal-policy}
+        - name: tmp
+          emptyDir: {}
+---
+# Stateless per element; scale out, Kafka partitions keep each element on one replica
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: detector, namespace: autoheal, labels: {app: detector, part-of: autoheal}}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: detector}}
+  template:
+    metadata: {labels: {app: detector, part-of: autoheal}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      automountServiceAccountToken: false
+      enableServiceLinks: false   # no auto-injected <SERVICE>_PORT env vars
+      containers:
+        - name: detector
+          image: autoheal-noc:dev
+          imagePullPolicy: IfNotPresent
+          args: ["detector", "--bus", "kafka"]
+          envFrom:
+            - configMapRef: {name: autoheal-config}
+            - secretRef: {name: autoheal-secrets, optional: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: policy, mountPath: /etc/autoheal}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: policy
+          configMap: {name: autoheal-policy}
+        - name: tmp
+          emptyDir: {}
+---
+# Stateful time window: keep at 1 replica (or shard by region)
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: correlator, namespace: autoheal, labels: {app: correlator, part-of: autoheal}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: correlator}}
+  template:
+    metadata: {labels: {app: correlator, part-of: autoheal}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      automountServiceAccountToken: false
+      enableServiceLinks: false   # no auto-injected <SERVICE>_PORT env vars
+      containers:
+        - name: correlator
+          image: autoheal-noc:dev
+          imagePullPolicy: IfNotPresent
+          args: ["correlator", "--bus", "kafka"]
+          envFrom:
+            - configMapRef: {name: autoheal-config}
+            - secretRef: {name: autoheal-secrets, optional: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: policy, mountPath: /etc/autoheal}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: policy
+          configMap: {name: autoheal-policy}
+        - name: tmp
+          emptyDir: {}
+---
+# Single writer for network changes
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: remediator, namespace: autoheal, labels: {app: remediator, part-of: autoheal}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: remediator}}
+  template:
+    metadata: {labels: {app: remediator, part-of: autoheal}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      automountServiceAccountToken: false
+      enableServiceLinks: false   # no auto-injected <SERVICE>_PORT env vars
+      containers:
+        - name: remediator
+          image: autoheal-noc:dev
+          imagePullPolicy: IfNotPresent
+          args: ["remediator", "--bus", "kafka"]
+          envFrom:
+            - configMapRef: {name: autoheal-config}
+            - secretRef: {name: autoheal-secrets, optional: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: policy, mountPath: /etc/autoheal}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: policy
+          configMap: {name: autoheal-policy}
+        - name: tmp
+          emptyDir: {}
+---
+# verifier service
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: verifier, namespace: autoheal, labels: {app: verifier, part-of: autoheal}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: verifier}}
+  template:
+    metadata: {labels: {app: verifier, part-of: autoheal}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      automountServiceAccountToken: false
+      enableServiceLinks: false   # no auto-injected <SERVICE>_PORT env vars
+      containers:
+        - name: verifier
+          image: autoheal-noc:dev
+          imagePullPolicy: IfNotPresent
+          args: ["verifier", "--bus", "kafka"]
+          envFrom:
+            - configMapRef: {name: autoheal-config}
+            - secretRef: {name: autoheal-secrets, optional: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: policy, mountPath: /etc/autoheal}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: policy
+          configMap: {name: autoheal-policy}
+        - name: tmp
+          emptyDir: {}
+---
+# copilot service
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: copilot, namespace: autoheal, labels: {app: copilot, part-of: autoheal}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: copilot}}
+  template:
+    metadata: {labels: {app: copilot, part-of: autoheal}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      automountServiceAccountToken: false
+      enableServiceLinks: false   # no auto-injected <SERVICE>_PORT env vars
+      containers:
+        - name: copilot
+          image: autoheal-noc:dev
+          imagePullPolicy: IfNotPresent
+          args: ["copilot", "--bus", "kafka"]
+          envFrom:
+            - configMapRef: {name: autoheal-config}
+            - secretRef: {name: autoheal-secrets, optional: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: policy, mountPath: /etc/autoheal}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: policy
+          configMap: {name: autoheal-policy}
+        - name: tmp
+          emptyDir: {}
+---
+# ztp service
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: ztp, namespace: autoheal, labels: {app: ztp, part-of: autoheal}}
+spec:
+  replicas: 1
+  selector: {matchLabels: {app: ztp}}
+  template:
+    metadata: {labels: {app: ztp, part-of: autoheal}}
+    spec:
+      securityContext: {runAsNonRoot: true, runAsUser: 10001, seccompProfile: {type: RuntimeDefault}}
+      automountServiceAccountToken: false
+      enableServiceLinks: false   # no auto-injected <SERVICE>_PORT env vars
+      containers:
+        - name: ztp
+          image: autoheal-noc:dev
+          imagePullPolicy: IfNotPresent
+          args: ["ztp", "--bus", "kafka"]
+          envFrom:
+            - configMapRef: {name: autoheal-config}
+            - secretRef: {name: autoheal-secrets, optional: true}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+          volumeMounts: [{name: policy, mountPath: /etc/autoheal}, {name: tmp, mountPath: /tmp}]
+      volumes:
+        - name: policy
+          configMap: {name: autoheal-policy}
+        - name: tmp
+          emptyDir: {}

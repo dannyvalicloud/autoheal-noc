@@ -1,0 +1,41 @@
+# Remediation policy: which fix runs for which fault, and the guardrails around it.
+# Changing this file changes behavior without a code change (policy as code).
+
+runbooks:
+  fiber_cut:
+    action: reroute
+    risk: medium
+    description: Move the aggregation router's traffic to the other 5G core (SR-TE policy) and open a splice ticket.
+    manual_baseline_min: 52
+    truck_roll_avoided: false
+  cpu_spike:
+    action: restart_process
+    risk: low
+    description: Drain traffic, gracefully restart the routing process, restore traffic.
+    manual_baseline_min: 52
+    truck_roll_avoided: false
+  bad_config:
+    action: rollback_config
+    risk: low
+    description: Roll back to the last known-good config from Git and freeze the change pipeline.
+    manual_baseline_min: 78
+    truck_roll_avoided: true
+  core_pod_crash:
+    action: core_failover
+    risk: high
+    description: Fail the user plane over to the other core, reschedule the UPF pod, scale replicas.
+    manual_baseline_min: 58
+    truck_roll_avoided: false
+  ru_freeze:
+    action: power_cycle_ru
+    risk: low
+    description: Power-cycle the radio unit remotely over the O-RAN O1 interface.
+    manual_baseline_min: 225
+    truck_roll_avoided: true
+
+guardrails:
+  approval_required_for_risk: [high]   # these always wait for a human
+  max_auto_blast_radius: 12            # more affected elements than this -> human approval
+  max_auto_actions_per_hour: 20        # circuit breaker against runaway automation
+  dry_run: false                       # true = propose only, never execute
+  verify_timeout_s: 60                 # no recovery within this time -> escalate

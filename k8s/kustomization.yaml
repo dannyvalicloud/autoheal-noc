@@ -1,0 +1,13 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: autoheal
+resources:
+  - namespace.yaml
+  - config.yaml
+  - kafka.yaml
+  - topics-job.yaml
+  - workers.yaml
+  - api.yaml
+  - networkpolicy.yaml
+# The policy ConfigMap is created from config/policy.yaml by `make k8s-deploy`,
+# so the policy file in the repo stays the single source of truth.

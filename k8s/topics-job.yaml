@@ -1,0 +1,18 @@
+apiVersion: batch/v1
+kind: Job
+metadata: {name: create-topics, namespace: autoheal}
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      securityContext: {runAsNonRoot: true, runAsUser: 101, seccompProfile: {type: RuntimeDefault}}
+      containers:
+        - name: rpk
+          image: docker.redpanda.com/redpandadata/redpanda:latest
+          command: ["/bin/bash", "-c"]
+          args:
+            - >
+              rpk topic create telemetry.raw -p 6 -X brokers=kafka:9092 || true;
+              for t in config.change topology.snapshot anomaly.detected anomaly.cleared incident.correlated remediation.pending_approval approval.granted remediation.executed remediation.escalated remediation.verified remediation.failed incident.summary network.command network.command.result chaos.inject ztp.request ztp.completed ztp.failed; do rpk topic create $t -p 1 -X brokers=kafka:9092 || true; done
+          securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
